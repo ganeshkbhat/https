@@ -2,13 +2,21 @@ const url = require('url');
 const accepts = require('accepts'); // A common library Express uses for req.accepts
 const rangeParser = require('range-parser'); // A common library Express uses for req.range
 
+
+
+// --- Start of createExpressRequest function (copied for self-containment in test file) ---
+
 /**
  * Creates a mock Express.js-like request object from a raw HTTP request-like structure.
  * This is primarily for testing or scenarios where you need to simulate an Express request.
  * It will not have the full functionality of a real Express request object
  * (e.g., streaming capabilities, full middleware interaction).
+ * 
+ * Creates a mock Express.js-like request object from a standard Node.js http.IncomingMessage.
+ * This function aims to replicate common properties and methods found on an Express.js req object.
  *
- * @param {object} rawHttpRequest - An object representing a raw HTTP request.
+ * @param {object} req - An object representing a raw HTTP request.
+ * @param {any} [bodyData=null] - Pre-parsed request body data. 
  * Expected properties:
  * - method (string): HTTP method (e.g., 'GET', 'POST')
  * - url (string): The request URL (e.g., '/api/users?name=John')
@@ -17,35 +25,79 @@ const rangeParser = require('range-parser'); // A common library Express uses fo
  * - ip (string, optional): The client's IP address. Defaults to '127.0.0.1'.
  * - protocol (string, optional): The request protocol. Defaults to 'http'.
  * @param {object} [mockApp={}] - An optional mock Express app object reference.
- * @returns {object} A mock Express.js-like request object.
+ * @returns {object} An object mimicking an Express.js request.
  */
-function createExpressRequest(rawHttpRequest, mockApp = {}) {
+function createExpressRequest(req, bodyData = null, mockApp = {}) {
     // Start time for request duration calculation
     const startTimeNanos = process.hrtime.bigint();
 
     // Normalize headers to lowercase for easier lookup
-    const normalizedHeaders = Object.keys(rawHttpRequest.headers || {}).reduce((acc, key) => {
-        acc[key.toLowerCase()] = rawHttpRequest.headers[key];
+    const normalizedHeaders = Object.keys(req.headers || {}).reduce((acc, key) => {
+        acc[key.toLowerCase()] = req.headers[key];
         return acc;
     }, {});
 
-    // Parse URL to get path, query, etc.
-    const parsedUrl = url.parse(rawHttpRequest.url, true);
+    
+    // Construct a full URL for easier parsing of path and query, assuming HTTP for simplicity.
+    // In a real scenario, you'd check for HTTPS using req.socket.encrypted or X-Forwarded-Proto headers.
+    const baseUrl = `http://${req.headers.host || 'localhost'}`;
+    const fullUrl = new URL(req.url, baseUrl);
 
-    const mockRequest = {
+    // Parse URL to get path, query, etc.
+    const parsedUrl = url.parse(req.url, true);
+    
+
+    // Parse query parameters from the URL's search string.
+    const parsedQuery = querystring.parse(fullUrl.search.substring(1));
+
+    // Helper to parse cookies from the 'Cookie' header
+    const parseCookies = (cookieHeader) => {
+        const cookies = {};
+        if (cookieHeader) {
+            cookieHeader.split(';').forEach(pair => {
+                const [name, value] = pair.trim().split('=').map(s => s.trim());
+                if (name && value) {
+                    cookies[name] = value;
+                }
+            });
+        }
+        return cookies;
+    };
+
+    const expressReq = {
+        // Basic request properties
+        method: req.method ? req.method.toUpperCase() : 'GET',
+        url: req.url,           // The original request URL (e.g., '/path?query=value')
+        path: fullUrl.pathname, // The path part of the URL (e.g., '/path')
+        query: parsedQuery || {},     // Parsed query parameters as an object
+        // headers: req.headers,   // All request headers
+        originalUrl: req.url,   // Alias for url, common in Express
+        // protocol: 'http',       // Determined from the request (simplified here)
+        // hostname: fullUrl.hostname,
+        ip: req.connection.remoteAddress || '127.0.0.1', // Client's IP address
+        cookies: parseCookies(req.headers.cookie), // Parsed cookies
+
         // --- Properties ---
         params: {}, // Populated by routing middleware in a real Express app
         query: parsedUrl.query || {},
-        body: rawHttpRequest.body, // Assumed to be pre-parsed for this mock
+        body: req.body, // Assumed to be pre-parsed for this mock
         headers: normalizedHeaders, // Store normalized headers internally, expose via req.get()
-        method: rawHttpRequest.method ? rawHttpRequest.method.toUpperCase() : 'GET',
-        path: parsedUrl.pathname,
+        // method: req.method ? req.method.toUpperCase() : 'GET',
+        // path: parsedUrl.pathname,
         hostname: normalizedHeaders.host ? normalizedHeaders.host.split(':')[0] : 'localhost',
-        ip: rawHttpRequest.ip || '127.0.0.1', // Mock IP, can be overridden
-        protocol: rawHttpRequest.protocol || 'http', // Mock protocol, can be overridden
-        secure: (rawHttpRequest.protocol === 'https' || (rawHttpRequest.protocol === undefined && normalizedHeaders['x-forwarded-proto'] === 'https')),
-        originalUrl: rawHttpRequest.url,
+        // ip: req.ip || '127.0.0.1', // Mock IP, can be overridden
+        protocol: req.protocol || 'http', // Mock protocol, can be overridden
+        secure: (req.protocol === 'https' || (req.protocol === undefined && normalizedHeaders['x-forwarded-proto'] === 'https')),
+        // originalUrl: req.url,
         app: mockApp, // Reference to a mock Express application instance
+
+        
+        // Body and parameters (initially empty, populated by middleware/routing)
+        params: {},             // Route parameters (e.g., from /users/:id)
+        body: bodyData || {},   // Parsed request body
+
+        // Mock session object (in a real app, this would be managed by session middleware)
+        session: {},
 
         // --- Custom Properties for Request Time ---
         _startTimeNanos: startTimeNanos,
@@ -58,6 +110,7 @@ function createExpressRequest(rawHttpRequest, mockApp = {}) {
 
         // --- Methods ---
         /**
+         * Get a request header. Case-insensitive.
          * Returns the value of the specified HTTP header. Case-insensitive.
          * @param {string} headerName - The name of the header.
          * @returns {string|undefined} The header value or undefined if not found.
@@ -70,7 +123,7 @@ function createExpressRequest(rawHttpRequest, mockApp = {}) {
         /**
          * Checks if the request's Content-Type header matches the given type(s).
          * @param {string|string[]} types - One or more content types to check against.
-         * @returns {string|false} The matching type if found, otherwise false.
+         * @returns {boolean|false} The matching type if found, otherwise false.
          */
         is: function(types) {
             const contentType = this.get('content-type');
@@ -80,22 +133,10 @@ function createExpressRequest(rawHttpRequest, mockApp = {}) {
             if (Array.isArray(types)) {
                 return types.some(type => contentType.includes(type)) ? contentType : false;
             } else {
-                return contentType.includes(types) ? contentType : false;
+                return contentType.toLowerCase().includes(types.toLowerCase()) ? contentType : false;
             }
         },
 
-        /**
-         * Checks if the request accepts any of the given content types.
-         * Uses the 'accepts' library to mimic Express's behavior.
-         * @param {string|string[]} types - One or more content types to check.
-         * @returns {string|false|undefined} The best matching type, false if none match,
-         * or undefined if no Accept header is present.
-         */
-        accepts: function(types) {
-            // 'accepts' library expects the raw 'req' object, we simulate it
-            const acceptor = accepts({ headers: { 'accept': this.get('accept') } });
-            return acceptor.type(types);
-        },
 
         /**
          * Parses the 'Range' header field out of the request and returns an array of ranges.
@@ -109,12 +150,55 @@ function createExpressRequest(rawHttpRequest, mockApp = {}) {
             const rangeHeader = this.get('range');
             if (!rangeHeader) return undefined;
             return rangeParser(size, rangeHeader, options);
+        },
+
+        /**
+         * Get or set a route parameter.
+         * @param {string} name - The name of the parameter.
+         * @param {any} [value] - If provided, sets the parameter.
+         * @returns {any} The parameter value if getting, or the request object if setting.
+         */
+        param: function(name, value) {
+            if (value === undefined) {
+              return this.params[name];
+            } else {
+              this.params[name] = value;
+              return this; // For chaining, like Express
+            }
+        },
+
+        // /**
+        //  * Checks if the request accepts any of the given content types.
+        //  * Uses the 'accepts' library to mimic Express's behavior.
+        //  * @param {string|string[]} types - One or more content types to check.
+        //  * @returns {string|false|undefined} The best matching type, false if none match,
+        //  * or undefined if no Accept header is present.
+        //  */
+        // accepts: function(types) {
+        //     // 'accepts' library expects the raw 'req' object, we simulate it
+        //     const acceptor = accepts({ headers: { 'accept': this.get('accept') } });
+        //     return acceptor.type(types);
+        // },
+
+        // Add a mock `accepts` method for content negotiation (simplified)
+        accepts: function(types) {
+            const acceptHeader = this.headers['accept'];
+            if (!acceptHeader) return false;
+            const acceptedTypes = acceptHeader.split(',').map(t => t.trim().toLowerCase());
+            for (const type of Array.isArray(types) ? types : [types]) {
+                if (acceptedTypes.includes(type.toLowerCase()) || acceptedTypes.includes('*/*')) {
+                    return type;
+                }
+            }
+            return false;
         }
+
     };
 
-    // Return the mock request object
-    return mockRequest;
+    return expressReq;
 }
+// --- End of createExpressRequest function ---
+
 
 module.exports = createExpressRequest;
 
@@ -221,7 +305,7 @@ module.exports = createExpressRequest;
 
 // const mockForwardedReq = createExpressRequest(forwardedHttpsRequest);
 // console.log('--- Mock X-Forwarded-Proto Request ---');
-// console.log('Protocol:', mockForwardedReq.protocol); // http (since rawHttpRequest.protocol was not explicitly set)
+// console.log('Protocol:', mockForwardedReq.protocol); // http (since req.protocol was not explicitly set)
 // console.log('Secure:', mockForwardedReq.secure); // true (because X-Forwarded-Proto is 'https')
 // console.log('--------------------------\n');
 

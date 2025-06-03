@@ -1,3 +1,4 @@
+
 /**
  * A utility function to introduce a delay.
  * @param {number} ms The delay in milliseconds.
@@ -115,71 +116,74 @@ class TaskQueue {
     }
 }
 
-module.exports = {TaskQueue};
+
+module.exports = { TaskQueue };
 
 
-// // --- Example Usage ---
+// --- Example Usage ---
 
-// // 1. Task Queue with no global retry limit (default)
-// const myTaskQueue = new TaskQueue();
+// 1. Task Queue with no global retry limit (default)
+const myTaskQueue = new TaskQueue();
 
-// // 2. Task Queue with a global max of 2 retries for any task (total attempts 3)
-// const limitedTaskQueue = new TaskQueue(2);
-
-
-// // Example functions for myTaskQueue (no global limit)
-// console.log("\n--- MyTaskQueue Examples (No Global Limit) ---");
-
-// // Task A: Eventually succeeds after 2 failures (3 attempts total)
-// let successCounterA = 0;
-// myTaskQueue.addTask(async () => {
-//     successCounterA++;
-//     console.log(`  (Inside Task A) Attempt ${successCounterA}`);
-//     if (successCounterA < 3) {
-//         throw new Error(`Simulated transient error A-${successCounterA}`);
-//     }
-//     return `Data fetched successfully by A on attempt ${successCounterA}!`;
-// }, 3, 500); // Individual maxRetries: 3
-
-// // Task B: Always fails, but signals permanent failure on 2nd attempt
-// let failCounterB = 0;
-// myTaskQueue.addTask(async () => {
-//     failCounterB++;
-//     console.log(`  (Inside Task B) Attempt ${failCounterB}`);
-//     if (failCounterB === 1) {
-//         throw new Error(`Simulated transient error B-${failCounterB}`);
-//     } else {
-//         const err = new Error(`Simulated permanent failure B-${failCounterB}`);
-//         err.shouldNotRetry = true; // Signal permanent failure
-//         throw err;
-//     }
-// }, 5, 200); // Individual maxRetries: 5 (won't be fully used)
+// 2. Task Queue with a global max of 2 retries for any task (total attempts 3)
+const limitedTaskQueue = new TaskQueue(2);
 
 
-// // Example functions for limitedTaskQueue (Global max 2 retries)
-// console.log("\n--- LimitedTaskQueue Examples (Global Max 2 Retries) ---");
+// Example functions for myTaskQueue (no global limit)
+console.log("\n--- MyTaskQueue Examples (No Global Limit) ---");
 
-// // Task C: Individual maxRetries 5, but global max is 2. Will stop retrying after 2 attempts.
-// let failCounterC = 0;
-// limitedTaskQueue.addTask(async () => {
-//     failCounterC++;
-//     console.log(`  (Inside Task C) Attempt ${failCounterC}`);
-//     throw new Error(`Simulated error C-${failCounterC}`);
-// }, 5, 300); // Individual maxRetries: 5
+// Task A: Eventually succeeds after 2 failures (3 attempts total)
+let successCounterA = 0;
+myTaskQueue.addTask(async () => {
+    successCounterA++;
+    console.log(`  (Inside Task A) Attempt ${successCounterA}`);
+    if (successCounterA < 3) {
+        throw new Error(`Simulated transient error A-${successCounterA}`);
+    }
+    return `Data fetched successfully by A on attempt ${successCounterA}!`;
+}, 3, 500); // Individual maxRetries: 3
 
-// // Task D: Individual maxRetries 1. Will stop after 1 attempt as individual limit is met before global.
-// let failCounterD = 0;
-// limitedTaskQueue.addTask(async () => {
-//     failCounterD++;
-//     console.log(`  (Inside Task D) Attempt ${failCounterD}`);
-//     throw new Error(`Simulated error D-${failCounterD}`);
-// }, 1, 100); // Individual maxRetries: 1
+// Task B: Always fails, but signals permanent failure on 2nd attempt
+let failCounterB = 0;
+myTaskQueue.addTask(async () => {
+    failCounterB++;
+    console.log(`  (Inside Task B) Attempt ${failCounterB}`);
+    if (failCounterB === 1) {
+        throw new Error(`Simulated transient error B-${failCounterB}`);
+    } else {
+        const err = new Error(`Simulated permanent failure B-${failCounterB}`);
+        err.shouldNotRetry = true; // Signal permanent failure
+        throw err;
+    }
+}, 5, 200); // Individual maxRetries: 5 (won't be fully used)
 
-// // Add a new task to the main queue dynamically
-// setTimeout(() => {
-//     console.log("\n--- Adding a new task to myTaskQueue dynamically ---");
-//     myTaskQueue.addTask(async () => {
-//         console.log("  (Inside new dynamic function E)");
-//         return "Dynamic task E completed!";
-//     }, 0); // Task E: No retries
-// }, 2000);
+
+// Example functions for limitedTaskQueue (Global max 2 retries)
+console.log("\n--- LimitedTaskQueue Examples (Global Max 2 Retries) ---");
+
+// Task C: Individual maxRetries 5, but global max is 2. Will stop retrying after 2 attempts.
+let failCounterC = 0;
+limitedTaskQueue.addTask(async () => {
+    failCounterC++;
+    console.log(`  (Inside Task C) Attempt ${failCounterC}`);
+    throw new Error(`Simulated error C-${failCounterC}`);
+}, 5, 300); // Individual maxRetries: 5
+
+// Task D: Individual maxRetries 1. Will stop after 1 attempt as individual limit is met before global.
+let failCounterD = 0;
+limitedTaskQueue.addTask(async () => {
+    failCounterD++;
+    console.log(`  (Inside Task D) Attempt ${failCounterD}`);
+    throw new Error(`Simulated error D-${failCounterD}`);
+}, 1, 100); // Individual maxRetries: 1
+
+// Add a new task to the main queue dynamically
+setTimeout(() => {
+    console.log("\n--- Adding a new task to myTaskQueue dynamically ---");
+    myTaskQueue.addTask(async () => {
+        console.log("  (Inside new dynamic function E)");
+        return "Dynamic task E completed!";
+    }, 0); // Task E: No retries
+}, 2000);
+
+

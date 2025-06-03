@@ -3,13 +3,13 @@
  * This mock object provides methods commonly found on an Express `res` object,
  * allowing you to test or simulate Express route handlers with pre-defined responses.
  *
- * @param {object} httpResponse - The "normal" HTTP response object to convert.
- * @param {number} httpResponse.statusCode - The HTTP status code (e.g., 200, 404).
- * @param {object} httpResponse.headers - An object containing HTTP headers (e.g., {'Content-Type': 'application/json'}).
- * @param {string|object} httpResponse.body - The response body (can be a string or a JSON object).
+ * @param {object} normalResponse - The "normal" HTTP response object to convert.
+ * @param {number} normalResponse.statusCode - The HTTP status code (e.g., 200, 404).
+ * @param {object} normalResponse.headers - An object containing HTTP headers (e.g., {'Content-Type': 'application/json'}).
+ * @param {string|object} normalResponse.body - The response body (can be a string or a JSON object).
  * @returns {object} An object mimicking an Express.js `res` object.
  */
-function createExpressResponse(httpResponse) {
+function createExpressResponse(normalResponse) {
 
   /**
    * Helper function to convert a JSON object into an XML string.
@@ -49,9 +49,9 @@ function createExpressResponse(httpResponse) {
   };
 
   const expressResponse = {
-    _statusCode: httpResponse.statusCode || 200, // Default to 200 if not provided
-    _headers: httpResponse.headers || {},       // Default to empty object if not provided
-    _body: httpResponse.body || '',             // Default to empty string if not provided
+    _statusCode: normalResponse.statusCode || 200, // Default to 200 if not provided
+    _headers: normalResponse.headers || {},       // Default to empty object if not provided
+    _body: normalResponse.body || '',             // Default to empty string if not provided
     _sent: false,                                 // Flag to track if a response has been sent
 
     /**
@@ -59,7 +59,7 @@ function createExpressResponse(httpResponse) {
      * @param {number} code - The HTTP status code.
      * @returns {object} The expressResponse object for chaining.
      */
-    status: function(code) {
+    status: function (code) {
       this._statusCode = code;
       return this; // Allow method chaining
     },
@@ -69,7 +69,7 @@ function createExpressResponse(httpResponse) {
      * If an object/array, it will be converted to JSON.
      * @param {*} data - The data to send as the response body.
      */
-    send: function(data) {
+    send: function (data) {
       if (this._sent) {
         console.warn('Warning: Response already sent. Ignoring subsequent send() call.');
         return;
@@ -94,7 +94,7 @@ function createExpressResponse(httpResponse) {
      * Sends a JSON response. Sets the Content-Type header to application/json.
      * @param {object|array} obj - The JSON object or array to send.
      */
-    json: function(obj) {
+    json: function (obj) {
       this._headers['Content-Type'] = 'application/json';
       this.send(obj); // Reuse the send method
     },
@@ -105,7 +105,7 @@ function createExpressResponse(httpResponse) {
      *
      * @param {string|object} data - The XML string or JSON object to send.
      */
-    xml: function(data) {
+    xml: function (data) {
       let xmlContent = '';
       if (typeof data === 'string') {
         xmlContent = data;
@@ -126,7 +126,7 @@ function createExpressResponse(httpResponse) {
      * @param {string} value - The value of the header.
      * @returns {object} The expressResponse object for chaining.
      */
-    set: function(name, value) {
+    set: function (name, value) {
       this._headers[name] = value;
       return this;
     },
@@ -136,12 +136,12 @@ function createExpressResponse(httpResponse) {
      * @param {string} name - The name of the header.
      * @returns {string|undefined} The header value, or undefined if not set.
      */
-    get: function(name) {
+    get: function (name) {
       return this._headers[name];
     },
 
     // Helper method to retrieve the final state of the mock response
-    getMockResponse: function() {
+    getMockResponse: function () {
       return {
         statusCode: this._statusCode,
         headers: this._headers,
@@ -155,7 +155,6 @@ function createExpressResponse(httpResponse) {
 }
 
 module.exports = createExpressResponse;
-
 
 // // --- Example Usage ---
 

@@ -216,3 +216,4 @@ server.listen(PORT, () => {
     console.log('GET /old-path              (Simulated redirect)');
     console.log('GET /non-existent          (404 - Not Found)');
 });
+
